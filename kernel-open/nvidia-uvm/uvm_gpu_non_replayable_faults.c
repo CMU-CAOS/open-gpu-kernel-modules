@@ -484,16 +484,31 @@ static void kill_channel_delayed(void *_user_channel)
 {
     uvm_user_channel_t *user_channel = (uvm_user_channel_t *)_user_channel;
     uvm_va_space_t *va_space = user_channel->kill_channel.va_space;
+    struct list_head deferred_free_list;
+
+    INIT_LIST_HEAD(&deferred_free_list);
 
     uvm_va_space_down_read_rm(va_space);
     if (user_channel->gpu_va_space) {
-        // RM handles the fault, which will do the correct fault reporting in the
-        // kernel logs and will initiate channel teardown
-        NV_STATUS status = nvUvmInterfaceReportNonReplayableFault(uvm_gpu_device_handle(user_channel->gpu),
-                                                                  user_channel->kill_channel.fault_packet);
-        UVM_ASSERT(status == NV_OK);
+        // Instead of reporting the fault to RM (which triggers TSG-wide termination),
+        // use the normal channel teardown sequence to avoid affecting other MPS clients
+
+        // Phase 1: Stop the channel (compatible with read lock)
+        uvm_user_channel_stop(user_channel);
     }
     uvm_va_space_up_read_rm(va_space);
+
+    // Phase 2: Detach the channel (requires write lock)
+    uvm_va_space_down_write(va_space);
+    if (user_channel->gpu_va_space) {
+        uvm_user_channel_detach(user_channel, &deferred_free_list);
+    }
+    uvm_va_space_up_write(va_space);
+
+    // Phase 3: Destroy detached channel (no lock required)
+    if (!list_empty(&deferred_free_list)) {
+        uvm_user_channel_destroy_detached(user_channel);
+    }
 
     uvm_user_channel_release(user_channel);
 }
