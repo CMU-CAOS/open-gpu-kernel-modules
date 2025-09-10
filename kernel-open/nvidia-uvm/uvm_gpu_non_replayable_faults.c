@@ -486,6 +486,10 @@ static void kill_channel_delayed(void *_user_channel)
     uvm_va_space_t *va_space = user_channel->kill_channel.va_space;
     struct list_head deferred_free_list;
 
+    pr_err("Coppock's killing channel 0x%x on GPU %s for non-replayable fault\n",
+                  user_channel->hw_channel_id,
+                  uvm_gpu_name(user_channel->gpu));
+
     INIT_LIST_HEAD(&deferred_free_list);
 
     uvm_va_space_down_read_rm(va_space);

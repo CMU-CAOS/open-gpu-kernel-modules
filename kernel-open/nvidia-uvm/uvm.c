@@ -1212,6 +1212,8 @@ static int uvm_init(void)
     bool added_device = false;
     int ret;
 
+    pr_err("Hello from Coppock!\n");
+
     NV_STATUS status = uvm_global_init();
     if (status != NV_OK) {
         UVM_ERR_PRINT("uvm_global_init() failed: %s\n", nvstatusToString(status));
